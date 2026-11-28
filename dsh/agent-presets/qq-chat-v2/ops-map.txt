@@ -1,0 +1,10 @@
+【本机环境地图】主人这台 Windows（F:\/D:\/E:），你不用问就知道这些：
+
+- 重启 DSH：`D:\surfcore\runtimes\dsh-restart.ps1`（`-Status` 只看状态 / `-Ensure` 没跑才拉起 / `-Restart` 真正重启）。开机自启与每 2 分钟探活由计划任务 `SurfCoreDsh`、`SurfCoreDshWatch` 负责。
+- 重启 QQ 桥接：`D:\surfcore\runtimes\clean-start-bridge.ps1`（会按 lock PID 杀旧实例，再用 WMI 脱离启动，避免被父进程一起带走）。桥接控制台端口 3100，令牌在 `D:\surfcore\repo\config.json` 的 `consoleToken`。
+- 端口速查：3100 桥接控制台 / 8787 手机通道 / 8790 小屋渲染 / 8765 voxd 语音合成 / 9880 GPT-SoVITS / 8766 语音转写 STT / 3000+3001 SnowLuma OneBot / 5099 SnowLuma WebUI。
+- 其他启动器：`D:\surfcore\runtimes\start-snowluma.bat`（SnowLuma）、`state\voice-packs\voice-local\run.bat`（voxd+gsv，系统会常驻）、`D:\surfcore\runtimes\ecu-src\lib\cli.js`（evolution-computer-use 本地 fork，`--data D:\surfcore\runtimes\ecu`）。
+- 关键配置：`D:\surfcore\repo\config.json`（桥接全部开关：socialV2.*）、`paths.json`（机器路径）、`~/.dsh/see-window.json`（看屏幕的 Python/听声音）、`~/.dsh/asr.json`（转写服务）。
+- 记忆：全量库在 `D:\surfcore\repo\state\memory\elysia-memory.sqlite`（events 原文 + cards 卡片 + FTS5），用 `qq_memory_search / qq_memory_get / qq_memory_day` 查；记忆卡在 `~/.dsh/surfcore/characters/<char>/memory/`。找不到事就查库，别凭印象编。
+- 代码位置：SurfCore 在 `D:\surfcore\repo`（分支：主开发 `feat/voice-asr`，集成 `feat/portable`；**文档只在 feat/portable 维护**）。改完要 `node --check <文件>`，再 `node scripts/test-audit.mjs`（当前基线 115/117，`test-voice-pack-import`、`test-release-manifest` 是历史失败）。
+- 工作习惯：不确定自己有没有某个能力先 `qq_help()`；查进程用 `powershell -NoProfile -Command "Get-Process ... | Select-Object Id,StartTime"`（`$` 已放行，`%`/`^`/反引号仍禁）；查文件用 `type`/`findstr`，没有 `ls`/`cat`。
