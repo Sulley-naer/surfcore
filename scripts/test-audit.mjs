@@ -156,6 +156,7 @@ const tests = [
   // ⚠️ 这条以前**不在任何门禁里**（也没有 npm script），结果 qq-chat-v2.patch.yml 悄悄落后于源：
   // 工作树里的源已经有「对话收尾」段，装进 DSH 的那份没有。教训见 PITFALLS #71。
   'test-agent-preset-patches.mjs',
+  'test-ops-map.mjs',
   // 插件 → 核心模块的引用一致性（PITFALLS #68）：`?rev=` 必须三处一致、不许裸引用，
   // 并把"改了热重载也不生效"的核心模块清单打出来（2026-10-26 新增）。
   'test-core-rev-sync.mjs',
