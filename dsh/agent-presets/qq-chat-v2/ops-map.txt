@@ -8,3 +8,4 @@
 - 记忆：全量库在 `D:\surfcore\repo\state\memory\elysia-memory.sqlite`（events 原文 + cards 卡片 + FTS5），用 `qq_memory_search / qq_memory_get / qq_memory_day` 查；记忆卡在 `~/.dsh/surfcore/characters/<char>/memory/`。找不到事就查库，别凭印象编。
 - 代码位置：SurfCore 在 `D:\surfcore\repo`（分支：主开发 `feat/voice-asr`，集成 `feat/portable`；**文档只在 feat/portable 维护**）。改完要 `node --check <文件>`，再 `node scripts/test-audit.mjs`（当前基线 115/117，`test-voice-pack-import`、`test-release-manifest` 是历史失败）。
 - 工作习惯：不确定自己有没有某个能力先 `qq_help()`；查进程用 `powershell -NoProfile -Command "Get-Process ... | Select-Object Id,StartTime"`（`$` 已放行，`%`/`^`/反引号仍禁）；查文件用 `type`/`findstr`，没有 `ls`/`cat`。
+- 日记：固定 `state/diary/YYYY-MM-DD.md`（一天一个文件、只追加）；写用 `qq_diary_write`，读用 `qq_diary_read`，列用 `qq_diary_list`。别在别处新建日记文件。
