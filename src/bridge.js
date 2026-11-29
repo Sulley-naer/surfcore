@@ -34,7 +34,7 @@ import { applyRuntimePaths } from './runtime-paths.js';
 import { normalizeExecConfig, policyError, runCommand } from './qq-exec.mjs';
 import { normalizeWechatConfig, normalizeWechatState, enqueueJob as enqueueWechatJob, takeJob as takeWechatJob, applyReceipt as applyWechatReceipt, noteStatus as noteWechatStatus, trimWechatState, summarizeWechat } from './wechat.mjs';
 import { openMemory, appendEvent, searchAll, recentEvents, getCard, getEvent, getDay, dayOf, stats as memoryStats } from './memory-store.mjs';
-import { appendDiary, readDiary, listDiary, diaryRecentBlock, summarizeDiary as summarizeDiaryState } from './diary.mjs';
+import { appendDiary, readDiary, listDiary, diaryRecentBlock, appendMilestone, listMilestones, milestoneRecentBlock, summarizeDiary as summarizeDiaryState } from './diary.mjs';
 import {
   normalizeTaskConfig,
   normalizeTaskState,
@@ -992,6 +992,8 @@ function loadConfig() {
     diaryWrite: true,
     diaryRead: true,
     diaryList: true,
+    milestoneAdd: true,
+    milestoneList: true,
     help: true,
     wechatSend: true,
         wakePhone: true,
@@ -1160,6 +1162,8 @@ function loadConfig() {
     diaryWrite: true,
     diaryRead: true,
     diaryList: true,
+    milestoneAdd: true,
+    milestoneList: true,
     help: true,
     wechatSend: true,
     wakePhone: true,
@@ -1705,7 +1709,8 @@ function wechatToken(wechatCfg) {
 const phoneWakeWaiters = new Set();
 let phoneWakeServer = null;
 // 已注入过唤醒 prompt 的手机任务结果 id（汇报一次就够，避免每轮重复）。
-let lastPhoneReportIds = [];
+let lastPhoneReportIds = []
+const freshSessionKeys = new Set();;
 
 /** 手机通道令牌：config 里显式配置优先；否则读/生成 state/phone-token（32 位 hex）。 */
 function phoneWakeToken(pwCfg) {
@@ -8242,6 +8247,29 @@ async function main() {
           sendJson({ ok: false, error: `未知接口：${url.pathname}` }, 404);
           return;
         }
+        // —— 重要节点（里程碑）：state/memory/milestones.md，按时间线累积 ——
+        if (req.method === 'POST' && (url.pathname === '/api/socialV2/milestone-add' || url.pathname === '/api/socialV2/milestone-list')) {
+          const body = await readBody();
+          const key = String(body.key ?? '').trim();
+          if (!key) { sendJson({ ok: false, error: 'key 不能为空' }, 400); return; }
+          if (key !== `private:${String(cfg.ownerQQ ?? '')}`) { sendJson({ ok: false, error: '该工具仅管理员私聊可用' }, 403); return; }
+          if (!agentTokenOk(key, req.headers['x-agent-token'])) { sendJson({ ok: false, error: 'agent token 无效' }, 403); return; }
+          if (!v2SessionAllowed(key)) { sendJson({ ok: false, error: '目标不在当前模式允许范围内' }, 403); return; }
+          if (currentMode !== 'reserved2') { sendJson({ ok: false, error: '该接口仅 reserved2 模式可用' }, 403); return; }
+          if (url.pathname.endsWith('/milestone-add')) {
+            if (!v2ToolEnabled('milestoneAdd')) { sendJson({ ok: false, error: '工具未启用：qq_milestone_add' }, 403); return; }
+            const out = appendMilestone(STATE_DIR, { title: body.title, text: body.text, at: Date.now() });
+            if (!out.ok) { sendJson({ ok: false, error: out.reason === 'empty-title' ? 'title 不能为空' : '记录失败' }, 400); return; }
+            noteMemoryEvent({ role: 'self', text: `[重要节点] ${String(body.title).trim()} ${String(body.text ?? '').trim()}`.trim(), channel: 'milestone', convKey: key, speaker: '小汐' });
+            ownerAudit.append('qq_milestone_add', { actor: { id: String(cfg.ownerQQ ?? ''), isOwner: true }, auth: 'reserved2-owner', result: { title: out.title }, ref: key });
+            sendJson({ ok: true, at: out.at, title: out.title, file: out.file, note: '已记进重要节点时间线' });
+            return;
+          }
+          if (!v2ToolEnabled('milestoneList')) { sendJson({ ok: false, error: '工具未启用：qq_milestone_list' }, 403); return; }
+          const r = listMilestones(STATE_DIR, body.limit ?? 20);
+          sendJson({ ok: true, file: r.file, count: r.count, entries: r.entries });
+          return;
+        }
         // —— 微信出站：把一句话排进微信适配器的发送队列 ——
         if (req.method === 'POST' && url.pathname === '/api/socialV2/wechat-send') {
           const body = await readBody();
@@ -9806,6 +9834,7 @@ async function main() {
           sessionEpoch++;
           const oldSessionId = state.sessions[key];
           delete state.sessions[key];
+          freshSessionKeys.add(key);
           modelAppliedSessions.delete(oldSessionId);
           // 权限元数据必须与映射一起删除，否则会永久残留在 sessions.json 里。
           delete state.sessionPolicies[key];
@@ -10992,6 +11021,7 @@ async function main() {
           if (withPreset && preset) params.agentPreset = preset;
           const value = unwrap(await api.sessions.create(params), 'session.create');
           sessionId = value.sessionId;
+          freshSessionKeys.add(key);
           if (withPreset && preset) {
             log(`会话 ${key} 已挂载 preset ${preset}`);
           } else if (preset) {
@@ -14862,6 +14892,10 @@ async function main() {
       lastTaskReportAt = Date.now();
     }
     // 手机任务：结果回来时注入一次，让她自然醒来先汇报手机那边发生了什么。
+    const LF2 = String.fromCharCode(10);
+    const freshLine = freshSessionKeys.delete(key)
+      ? '【新会话】上下文换了，但你没失忆：之前的事都在记忆库（qq_memory_search / qq_memory_get 查得到），日记在 state/diary/，重要节点在 state/memory/milestones.md。先想起最近的事再开口，别问「我们是不是聊过」。' + LF2 + LF2
+      : '';
     const recallLine = memoryRecallBlock(cfg);
     const capabilityMap = renderPresetBlock();
     const capabilityLine = capabilityMap ? capabilityMap + '\n\n' : '';
@@ -14875,7 +14909,7 @@ async function main() {
     // 压缩规范：billion-context 的 compress 一次至少要压 5000 字符；小范围会报
     // "Total compressible content too small"，那是正常提示、不是故障。不说清楚她会反复重试（L3 止血）。
     const compressLine = '【压缩规范】compress 工具一次要求压缩的内容 ≥5000 字符。如果它报「Total compressible content too small」或「No eligible message ranges」，说明当前没有够大的可压缩范围——这是正常提示，不要重试、不要换更小的范围、也不要当成出错；直接继续当前工作即可。\n\n';
-    const base = roleLine + identityLine + provenanceLine + adminLine + biliLine + memoryCardLine + recallLine + capabilityLine + taskLine + phoneLine + compressLine + tokenLine + initialPromptLine + antiAiLine + proactiveLine + closureLine + stickerLine + stickerMatchLine + replyLine + statusLine + wakeLine + memoryLine + participationLine + fishGuardLine + tokenGuardLine + preSleepLine;
+    const base = roleLine + identityLine + provenanceLine + adminLine + biliLine + memoryCardLine + freshLine + recallLine + capabilityLine + taskLine + phoneLine + compressLine + tokenLine + initialPromptLine + antiAiLine + proactiveLine + closureLine + stickerLine + stickerMatchLine + replyLine + statusLine + wakeLine + memoryLine + participationLine + fishGuardLine + tokenGuardLine + preSleepLine;
     lastWakePromptMeta = {
       role: roleLine.length,
       identity: identityLine.length,

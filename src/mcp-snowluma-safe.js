@@ -359,6 +359,8 @@ const TOOL_CONFIG_FLAGS = {
   qq_diary_write: 'diaryWrite',
   qq_diary_read: 'diaryRead',
   qq_diary_list: 'diaryList',
+  qq_milestone_add: 'milestoneAdd',
+  qq_milestone_list: 'milestoneList',
   qq_help: 'help',
   qq_wechat_send: 'wechatSend',
   qq_schedule_add: 'scheduleAdd',
@@ -1546,6 +1548,49 @@ if (!ownerToolsInPlugin && cfg.socialV2?.tools?.phoneResult !== false) {
         return { content: [{ type: 'text', text: `查询手机任务失败：${error?.message ?? error}` }], isError: true };
       }
     }
+  );
+}
+
+if (!ownerToolsInPlugin && cfg.socialV2?.tools?.milestoneAdd !== false) {
+  server.tool(
+    'qq_milestone_add',
+    '记一个重要节点（第一次见面、第一次语音、她第一次自己出门之类），追加到 state/memory/milestones.md 的时间线。日常小事用日记，够格改一生的才用这个。',
+    {
+      key: z.string().describe('会话键'),
+      token: z.string().optional(),
+      title: z.string().describe('一句话标题，如「第一次用她自己的声音说话」'),
+      text: z.string().optional().describe('细节：当时发生了什么、为什么重要'),
+    },
+    async ({ key, token, title, text }) => {
+      const data = await agentApi('/api/socialV2/milestone-add', {
+        method: 'POST',
+        body: JSON.stringify({ key, token, title, ...(text ? { text } : {}) }),
+        headers: { 'x-agent-token': token },
+        timeoutMs: 30000
+      });
+      return { content: [{ type: 'text', text: JSON.stringify(data) }] };
+    },
+  );
+}
+
+if (!ownerToolsInPlugin && cfg.socialV2?.tools?.milestoneList !== false) {
+  server.tool(
+    'qq_milestone_list',
+    '列重要节点时间线（最近若干条）。想确认「我们之间发生过什么大事」时用。',
+    {
+      key: z.string().describe('会话键'),
+      token: z.string().optional(),
+      limit: z.number().optional().describe('条数，默认 20'),
+    },
+    async ({ key, token, limit }) => {
+      const data = await agentApi('/api/socialV2/milestone-list', {
+        method: 'POST',
+        body: JSON.stringify({ key, token, ...(limit ? { limit } : {}) }),
+        headers: { 'x-agent-token': token },
+        timeoutMs: 30000
+      });
+      return { content: [{ type: 'text', text: JSON.stringify(data) }] };
+    },
   );
 }
 

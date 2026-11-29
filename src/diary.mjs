@@ -100,3 +100,45 @@ export function summarizeDiary(root) {
     days: list.slice(0, 7)
   };
 }
+
+// —— 重要节点（里程碑）：按时间线累积在 state/memory/milestones.md ——
+export function milestonePath(root) {
+  return path.join(root, 'memory', 'milestones.md');
+}
+
+export function appendMilestone(root, { title, text, at = Date.now() } = {}) {
+  const t = String(title ?? '').trim();
+  const body = String(text ?? '').trim();
+  if (!t) return { ok: false, reason: 'empty-title' };
+  const file = milestonePath(root);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const d = new Date(at);
+  const p2 = (n) => String(n).padStart(2, '0');
+  const day = `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
+  const stamp = `${day} ${p2(d.getHours())}:${p2(d.getMinutes())}`;
+  let head = '';
+  try { if (!fs.readFileSync(file, 'utf8').trim()) head = '# 重要节点\n'; } catch { head = '# 重要节点\n'; }
+  fs.appendFileSync(file, `${head}\n## ${stamp} · ${t}\n\n${body || '（只记了标题）'}\n`, 'utf8');
+  return { ok: true, file, day, title: t, at: d.toISOString() };
+}
+
+export function listMilestones(root, limit = 20) {
+  const file = milestonePath(root);
+  let text = '';
+  try { text = fs.readFileSync(file, 'utf8'); } catch { return { ok: true, file, count: 0, entries: [], text: '' }; }
+  const entries = [];
+  const re = /^## (\d{4}-\d{2}-\d{2} \d{2}:\d{2}) · (.+)$/gm;
+  let m;
+  while ((m = re.exec(text)) !== null) entries.push({ at: m[1], title: m[2].trim() });
+  const n = Math.max(1, Math.min(100, Number(limit) || 20));
+  return { ok: true, file, count: entries.length, entries: entries.slice(-n).reverse(), text };
+}
+
+export function milestoneRecentBlock(root, { maxChars = 500, limit = 6 } = {}) {
+  const r = listMilestones(root, limit);
+  if (!r.entries?.length) return '';
+  const lines = r.entries.map((e) => `· ${e.at} ${e.title}`);
+  let out = `【重要节点】\n${lines.join('\n')}`;
+  if (out.length > maxChars) out = out.slice(0, Math.max(0, maxChars - 1)) + '…';
+  return out;
+}
