@@ -356,6 +356,9 @@ const TOOL_CONFIG_FLAGS = {
   qq_memory_search: 'memorySearch',
   qq_memory_get: 'memoryGet',
   qq_memory_day: 'memoryDay',
+  qq_diary_write: 'diaryWrite',
+  qq_diary_read: 'diaryRead',
+  qq_diary_list: 'diaryList',
   qq_help: 'help',
   qq_wechat_send: 'wechatSend',
   qq_schedule_add: 'scheduleAdd',
@@ -1474,6 +1477,70 @@ if (!ownerToolsInPlugin && cfg.socialV2?.tools?.phoneResult !== false) {
       },
     );
   }
+  if (!ownerToolsInPlugin && cfg.socialV2?.tools?.diaryWrite !== false) {
+    server.tool(
+      'qq_diary_write',
+      '写今天的日记（追加到固定文件 state/diary/YYYY-MM-DD.md，别另建路径）。想记下今天发生了什么、心情、和主人的事，就用它。',
+      {
+        key: z.string().describe('会话键'),
+        token: z.string().optional(),
+        text: z.string().describe('日记正文（可以几段，别太长）'),
+        day: z.string().optional().describe('YYYY-MM-DD，不传就是今天'),
+      },
+      async ({ key, token, text, day }) => {
+        const data = await agentApi('/api/socialV2/diary-write', {
+          method: 'POST',
+          body: JSON.stringify({ key, token, text, ...(day ? { day } : {}) }),
+          headers: { 'x-agent-token': token },
+          timeoutMs: 30000
+        });
+        return { content: [{ type: 'text', text: JSON.stringify(data) }] };
+      },
+    );
+  }
+
+  if (!ownerToolsInPlugin && cfg.socialV2?.tools?.diaryRead !== false) {
+    server.tool(
+      'qq_diary_read',
+      '读某一天的日记（固定路径 state/diary/YYYY-MM-DD.md）；不传 day 就是今天。',
+      {
+        key: z.string().describe('会话键'),
+        token: z.string().optional(),
+        day: z.string().optional().describe('YYYY-MM-DD'),
+      },
+      async ({ key, token, day }) => {
+        const data = await agentApi('/api/socialV2/diary-read', {
+          method: 'POST',
+          body: JSON.stringify({ key, token, ...(day ? { day } : {}) }),
+          headers: { 'x-agent-token': token },
+          timeoutMs: 30000
+        });
+        return { content: [{ type: 'text', text: JSON.stringify(data) }] };
+      },
+    );
+  }
+
+  if (!ownerToolsInPlugin && cfg.socialV2?.tools?.diaryList !== false) {
+    server.tool(
+      'qq_diary_list',
+      '列最近写过哪些天的日记（日期 + 大小 + 开头一句）。',
+      {
+        key: z.string().describe('会话键'),
+        token: z.string().optional(),
+        limit: z.number().optional().describe('返回天数，默认 10'),
+      },
+      async ({ key, token, limit }) => {
+        const data = await agentApi('/api/socialV2/diary-list', {
+          method: 'POST',
+          body: JSON.stringify({ key, token, ...(limit ? { limit } : {}) }),
+          headers: { 'x-agent-token': token },
+          timeoutMs: 30000
+        });
+        return { content: [{ type: 'text', text: JSON.stringify(data) }] };
+      },
+    );
+  }
+
         return { content: [{ type: 'text', text: serializeModelData(data) }] };
       } catch (error) {
         return { content: [{ type: 'text', text: `查询手机任务失败：${error?.message ?? error}` }], isError: true };

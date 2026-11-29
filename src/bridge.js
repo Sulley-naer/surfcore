@@ -34,6 +34,7 @@ import { applyRuntimePaths } from './runtime-paths.js';
 import { normalizeExecConfig, policyError, runCommand } from './qq-exec.mjs';
 import { normalizeWechatConfig, normalizeWechatState, enqueueJob as enqueueWechatJob, takeJob as takeWechatJob, applyReceipt as applyWechatReceipt, noteStatus as noteWechatStatus, trimWechatState, summarizeWechat } from './wechat.mjs';
 import { openMemory, appendEvent, searchAll, recentEvents, getCard, getEvent, getDay, dayOf, stats as memoryStats } from './memory-store.mjs';
+import { appendDiary, readDiary, listDiary, diaryRecentBlock, summarizeDiary as summarizeDiaryState } from './diary.mjs';
 import {
   normalizeTaskConfig,
   normalizeTaskState,
@@ -988,6 +989,9 @@ function loadConfig() {
     memorySearch: true,
     memoryGet: true,
     memoryDay: true,
+    diaryWrite: true,
+    diaryRead: true,
+    diaryList: true,
     help: true,
     wechatSend: true,
         wakePhone: true,
@@ -1153,6 +1157,9 @@ function loadConfig() {
     memorySearch: true,
     memoryGet: true,
     memoryDay: true,
+    diaryWrite: true,
+    diaryRead: true,
+    diaryList: true,
     help: true,
     wechatSend: true,
     wakePhone: true,
@@ -8199,6 +8206,40 @@ async function main() {
           const recent = recentEvents(db, 200).filter((r) => r.day === day).slice(0, 40);
           sendJson({ ok: true, day, summary: row?.summary ?? '', events: row?.events ?? recent.length, recent });
           ownerAudit.append('memory-day', { actor: { id: String(cfg.ownerQQ ?? ''), isOwner: true }, auth: 'reserved2-owner', result: { bytes: JSON.stringify({ ok: true }).length }, ref: key });
+          return;
+        }
+        // —— 日记：固定路径 <state>/diary/YYYY-MM-DD.md ——
+        if (req.method === 'POST' && url.pathname.startsWith('/api/socialV2/diary-')) {
+          const body = await readBody();
+          const key = String(body.key ?? '').trim();
+          if (!key) { sendJson({ ok: false, error: 'key 不能为空' }, 400); return; }
+          if (key !== `private:${String(cfg.ownerQQ ?? '')}`) { sendJson({ ok: false, error: '该工具仅管理员私聊可用' }, 403); return; }
+          if (!agentTokenOk(key, req.headers['x-agent-token'])) { sendJson({ ok: false, error: 'agent token 无效' }, 403); return; }
+          if (!v2SessionAllowed(key)) { sendJson({ ok: false, error: '目标不在当前模式允许范围内' }, 403); return; }
+          if (currentMode !== 'reserved2') { sendJson({ ok: false, error: '该接口仅 reserved2 模式可用' }, 403); return; }
+          const leaf = url.pathname.slice('/api/socialV2/diary-'.length);
+          if (leaf === 'write') {
+            if (!v2ToolEnabled('diaryWrite')) { sendJson({ ok: false, error: '工具未启用：qq_diary_write' }, 403); return; }
+            const text = String(body.text ?? '').trim();
+            const out = appendDiary(STATE_DIR, { text, day: body.day });
+            if (!out.ok) { sendJson({ ok: false, error: out.reason === 'empty-text' ? 'text 不能为空' : '写日记失败' }, 400); return; }
+            noteMemoryEvent({ role: 'self', text: `[日记] ${text}`, channel: 'diary', convKey: key, speaker: '小汐', meta: { day: out.day } });
+            ownerAudit.append('qq_diary_write', { actor: { id: String(cfg.ownerQQ ?? ''), isOwner: true }, auth: 'reserved2-owner', result: { day: out.day, bytes: text.length }, ref: key });
+            sendJson({ ok: true, day: out.day, file: out.file, note: '已追加到今天的日记' });
+            return;
+          }
+          if (leaf === 'read') {
+            if (!v2ToolEnabled('diaryRead')) { sendJson({ ok: false, error: '工具未启用：qq_diary_read' }, 403); return; }
+            const r = readDiary(STATE_DIR, body.day);
+            sendJson({ ok: true, day: r.day, file: r.file, text: String(r.text ?? '').slice(0, 8000) });
+            return;
+          }
+          if (leaf === 'list') {
+            if (!v2ToolEnabled('diaryList')) { sendJson({ ok: false, error: '工具未启用：qq_diary_list' }, 403); return; }
+            sendJson({ ok: true, dir: summarizeDiaryState(STATE_DIR).dir, days: listDiary(STATE_DIR, body.limit ?? 10) });
+            return;
+          }
+          sendJson({ ok: false, error: `未知接口：${url.pathname}` }, 404);
           return;
         }
         // —— 微信出站：把一句话排进微信适配器的发送队列 ——
