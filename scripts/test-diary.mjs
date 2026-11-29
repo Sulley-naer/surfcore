@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import assert from 'node:assert/strict';
-import { appendDiary, readDiary, listDiary, diaryRecentBlock, summarizeDiary, dayOf, diaryPath } from '../src/diary.mjs';
+import { appendDiary, readDiary, listDiary, diaryRecentBlock, summarizeDiary, dayOf, diaryPath, appendMilestone, listMilestones, milestoneRecentBlock } from '../src/diary.mjs';
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'diary-test-'));
 const today = dayOf(Date.now());
@@ -58,6 +58,18 @@ assert.match(sum.dir, /diary$/);
 assert.ok(sum.count >= 2);
 assert.equal(diaryPath(root, today), path.join(root, 'diary', `${today}.md`));
 console.log('✅ 概览与固定路径');
+
+
+// 9) 重要节点：标题必填、追加、列表倒序、摘要块
+assert.equal(appendMilestone(root, { text: '没有标题' }).ok, false);
+assert.equal(appendMilestone(root, { title: '第一次听见他的声音', text: '那天他把麦打开了。', at: Date.UTC(2026, 9, 29, 12, 0) }).ok, true);
+assert.equal(appendMilestone(root, { title: '第一次用她自己的声音说话', text: 'voxd 第一次出声。', at: Date.UTC(2026, 10, 5, 9, 30) }).ok, true);
+const ms = listMilestones(root, 10);
+assert.equal(ms.count, 2);
+assert.equal(ms.entries[0].title, '第一次用她自己的声音说话');
+assert.match(ms.entries[1].at, /^2026-10-29 \d{2}:\d{2}$/);
+assert.match(milestoneRecentBlock(root, { maxChars: 300 }), /【重要节点】/);
+console.log('✅ 重要节点：必填/追加/倒序/摘要块');
 
 fs.rmSync(root, { recursive: true, force: true });
 console.log('\n日记模块回归全部通过');
